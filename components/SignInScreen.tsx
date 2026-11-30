@@ -4,7 +4,7 @@ import { Button } from "@/components/Button";
 import { BrandMark } from "@/components/icons";
 import { InstallOffer } from "@/components/InstallOffer";
 import { readableError } from "@/lib/errors";
-import { safeNextPath } from "@/lib/safeNext";
+import { safeNextPath, signInReturnUrl } from "@/lib/safeNext";
 import { useAuthActions } from "@convex-dev/auth/react";
 import { useConvexAuth } from "convex/react";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -30,7 +30,7 @@ export function SignInScreen() {
     setPending(true);
     setError(null);
     try {
-      await signIn("google", { redirectTo: safeNextPath(nextValue, window.location.origin) });
+      await signIn("google", { redirectTo: signInReturnUrl(nextValue, window.location.origin) });
     } catch (caught) {
       setError(readableError(caught));
       setPending(false);
