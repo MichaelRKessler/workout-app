@@ -36,6 +36,18 @@ export function safeNextPath(value: string | null | undefined, origin?: string):
   return `${url.pathname}${url.search}${url.hash}`;
 }
 
+/**
+ * The absolute URL Google sign-in should come back to: this page's own origin
+ * plus a safe path. The origin matters because the site has more than one
+ * domain and the sign-in verifier cookie only exists on the one that started
+ * it. A relative path would make Convex Auth fall back to its SITE_URL.
+ */
+export function signInReturnUrl(value: string | null | undefined, origin: string): string {
+  const base = httpOrigin(origin);
+  const path = safeNextPath(value, origin);
+  return base ? `${base}${path}` : path;
+}
+
 function httpOrigin(origin: string | undefined): string | null {
   if (!origin) {
     return null;

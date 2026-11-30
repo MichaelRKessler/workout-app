@@ -2,7 +2,7 @@
 
 **A workout log you can talk to.** Tap the mic, say what you just did, and Spotter turns it into sets. It works on your phone and your computer, keeps working when the gym has no signal, and shows how you are progressing over time.
 
-**Open the app:** [repsandsets.vercel.app](https://repsandsets.vercel.app)
+**Open the app:** [spotter.kessler.llc](https://spotter.kessler.llc) or [repsandsets.vercel.app](https://repsandsets.vercel.app) (same app and accounts)
 
 ![Spotter's Home, Exercises, and History screens](docs/images/screens.png)
 
@@ -33,7 +33,7 @@
 
 ## Getting started
 
-1. Open [repsandsets.vercel.app](https://repsandsets.vercel.app) in your browser.
+1. Open [spotter.kessler.llc](https://spotter.kessler.llc) (or [repsandsets.vercel.app](https://repsandsets.vercel.app)) in your browser. They are the same app, but each keeps its own install, sign-in and offline queue, so let pending sets sync before switching.
 2. Sign in with your Google account.
 3. Tap the mic in the middle of the bottom bar and say your first set. The first set you confirm starts the workout.
 

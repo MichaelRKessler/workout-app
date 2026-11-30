@@ -49,7 +49,8 @@ Set these in the Convex dashboard for the dev deployment (Settings → Environme
 
 | Name | Value |
 | --- | --- |
-| `SITE_URL` | `http://localhost:3000` while you run locally. On the **production** Convex deployment it is the site's origin, `https://repsandsets.vercel.app`. |
+| `SITE_URL` | `http://localhost:3000` while you run locally. On the **production** Convex deployment it is the main site origin, `https://repsandsets.vercel.app`. Relative sign-in redirects go here. |
+| `ADDITIONAL_SITE_URLS` | Optional. Comma-separated extra origins that Google sign-in may return to, such as `https://spotter.kessler.llc`. Leave it unset locally. See [Multiple domains](#multiple-domains). |
 | `JWT_PRIVATE_KEY` | Generated locally. Run `node scripts/generateAuthKeys.mjs` and paste the printed value. Do not commit the output. |
 | `JWKS` | Printed by the same script. Paste the whole JSON object. |
 | `AUTH_GOOGLE_ID` | OAuth client ID from Google Cloud. |
@@ -138,7 +139,7 @@ The tests run against a simulated backend, so check these on a phone too. Use a 
 
 ## Deployment
 
-Production is the Vercel project `workout-app` at [repsandsets.vercel.app](https://repsandsets.vercel.app). It is linked to this GitHub repo, so every push to `main` deploys to production, and other branches get preview deployments. Do not commit a `.vercel` directory.
+Production is the Vercel project `workout-app` at [repsandsets.vercel.app](https://repsandsets.vercel.app) and [spotter.kessler.llc](https://spotter.kessler.llc) (see [Multiple domains](#multiple-domains)). It is linked to this GitHub repo, so every push to `main` deploys to production, and other branches get preview deployments. Do not commit a `.vercel` directory.
 
 The production build runs `npx convex deploy` first. That pushes the functions in `convex/` to the production Convex deployment (`honorable-tern-770`), then builds the site. Backend and site changes ship together, so there is no separate Convex push. If the Convex step fails, the build fails and the previous version stays live. The build command is set in Vercel under Project Settings → Build and Deployment.
 
@@ -152,7 +153,36 @@ Vercel environment variables:
 
 Preview deployments point at the same Convex deployment, so they read and write the live data. Voice and typed sets do not work in previews, because `GEMINI_API_KEY` is set for production only.
 
-On the production Convex deployment, `SITE_URL` must be the site's origin (`https://repsandsets.vercel.app`), and the Google OAuth client needs `https://honorable-tern-770.convex.site/api/auth/callback/google` as an authorized redirect URI. Dev and production Convex deployments do not share environment variables, so set these on production separately.
+On the production Convex deployment, `SITE_URL` must be `https://repsandsets.vercel.app` and `ADDITIONAL_SITE_URLS` must be `https://spotter.kessler.llc`. The Google OAuth client needs `https://honorable-tern-770.convex.site/api/auth/callback/google` as an authorized redirect URI. Dev and production Convex deployments do not share environment variables, so set these on production separately.
+
+### Multiple domains
+
+The same Vercel project, Convex deployment and user accounts are served on two production domains:
+
+- https://repsandsets.vercel.app (the original, set as `SITE_URL`)
+- https://spotter.kessler.llc (a Cloudflare CNAME to Vercel, DNS only, listed in `ADDITIONAL_SITE_URLS`)
+
+**How sign-in returns to the right domain.** The sign-in page passes Convex Auth an absolute `redirectTo` built from its own origin (`signInReturnUrl` in `lib/safeNext.ts`). Google always calls back to the Convex HTTP actions origin (`https://honorable-tern-770.convex.site/api/auth/callback/google`), whichever domain started. Convex Auth then calls the `redirect` callback in `convex/auth.ts`, which uses `convex/lib/authRedirect.ts` to check the destination: it parses the URL and accepts it only if its exact origin (scheme, host and port) is `SITE_URL` or one of `ADDITIONAL_SITE_URLS`. Relative paths resolve against `SITE_URL`. Anything else is refused. The browser lands on `<origin>/?code=…`, and the Next.js middleware on that domain exchanges the code using the verifier cookie it set when sign-in started.
+
+That cookie is why the return has to be the same domain. Before this was fixed, a relative `redirectTo` sent every sign-in back to `SITE_URL`, where the verifier cookie did not exist, so the code exchange failed and the user saw the sign-in page again on the other domain.
+
+The same Google account resolves to the same Convex user on every domain, because the user is keyed by the Google account, not by the site. Each domain keeps its own session cookies, so signing in or out on one does not affect the other.
+
+**`ADDITIONAL_SITE_URLS` format.** Comma-separated origins with no path, for example `https://spotter.kessler.llc` or `https://a.example,https://b.example`. Each must be `https`, except `localhost`, `127.0.0.1` and `[::1]`. Wildcards such as `*.vercel.app` are rejected on purpose, so preview deployments cannot finish a Google sign-in (they never could: `SITE_URL` was always production).
+
+**Adding another domain.**
+
+1. Add the domain to the Vercel project (Settings → Domains) as an extra production domain, not a redirect, and create its DNS record.
+2. Append its origin to `ADDITIONAL_SITE_URLS` on the production Convex deployment: `npx convex env set --prod ADDITIONAL_SITE_URLS "https://spotter.kessler.llc,https://new.example"`. This takes effect at once, with no deploy.
+3. Nothing changes in Google Cloud: the redirect URI stays on `.convex.site`, and sign-in does not use the authorized JavaScript origins. The consent screen's authorized domains only matter for the home page and privacy policy links shown on it.
+
+**PWA and offline data.** Each domain is a separate browser origin with its own service worker, caches, local storage, IndexedDB, offline queue and sign-in. An app installed from `repsandsets.vercel.app` keeps working as it is. To use the new domain, open it and install Spotter from there (Settings → App). Nothing local moves between the two: before switching, open the old install while online and wait until no sets show as pending, so its offline queue has synced.
+
+**Troubleshooting.**
+
+- *Back on the sign-in page after Google, on the other domain:* the backend is older than this change, or the domain is missing from `ADDITIONAL_SITE_URLS`. Check `npx convex env list --prod`.
+- *An error page on `honorable-tern-770.convex.site` after Google:* the `redirect` callback refused the destination. The Convex production logs show an "Invalid redirectTo" error, or an "ADDITIONAL_SITE_URLS entry" error if the variable is malformed. Fix the variable; no deploy is needed.
+- *Google says `redirect_uri_mismatch`:* the OAuth client is missing the `.convex.site` callback URI above. This is not domain-specific.
 
 ## Implementation notes
 
